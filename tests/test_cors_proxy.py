@@ -893,3 +893,168 @@ def test_cors_preflight_exponer_identificador(entorno):
         respuesta.headers["access-control-allow-origin"]
         == ORIGEN
     )
+
+
+# ==========================================
+# REENVIO DE OPERACIONES CLINICAS
+# ==========================================
+
+PACIENTE_CLINICO = "12345678-1234-4234-8234-123456789abc"
+
+RUTAS_CLINICAS = [
+    "/medicos/dashboard",
+    "/medicos/pacientes?pagina=2&por_pagina=20",
+    f"/medicos/pacientes/{PACIENTE_CLINICO}",
+    (
+        f"/medicos/pacientes/{PACIENTE_CLINICO}/monitoreo"
+        "?dias=7&tipo=spo2&origen=pulsera&pagina=1&por_pagina=50"
+    ),
+]
+
+
+@pytest.mark.parametrize("ruta", RUTAS_CLINICAS)
+def test_reenvio_clinico_parametros(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.get(
+        ruta,
+        headers={
+            **CABECERAS,
+            "origin": ORIGEN,
+            "authorization": "Bearer token-ficticio",
+        },
+    )
+
+    assert respuesta.status_code == 200
+    assert len(solicitudes) == 1
+    assert solicitudes[0].method == "GET"
+    assert str(solicitudes[0].url) == servidor.URL_BACKEND + ruta
+    assert solicitudes[0].headers["authorization"] == (
+        "Bearer token-ficticio"
+    )
+    assert respuesta.headers["access-control-allow-origin"] == ORIGEN
+    assert respuesta.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("ruta", RUTAS_CLINICAS)
+def test_preflight_clinico_parametros(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.options(
+        ruta,
+        headers=PREFLIGHT,
+    )
+
+    assert respuesta.status_code == 204
+    assert solicitudes == []
+    assert respuesta.headers["access-control-allow-origin"] == ORIGEN
+
+
+@pytest.mark.parametrize("consulta", [
+    "pagina=0",
+    "pagina=10001",
+    "por_pagina=101",
+    "pagina=1&pagina=2",
+    "pagina=",
+    "desconocido=1",
+    "pagina=01",
+    "pagina=%31",
+])
+@pytest.mark.parametrize("metodo", ["GET", "OPTIONS"])
+def test_rechazar_parametros_clinicos(entorno, consulta, metodo):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.request(
+        metodo,
+        f"/medicos/pacientes?{consulta}",
+        headers=PREFLIGHT,
+    )
+
+    assert respuesta.status_code == 400
+    assert solicitudes == []
+
+
+@pytest.mark.parametrize("ruta", [
+    "/medicos/pacientes/no-es-uuid",
+    f"/medicos/pacientes/{PACIENTE_CLINICO}/privado",
+])
+def test_rechazar_ruta_clinica_invalida(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.get(
+        ruta,
+        headers={
+            **CABECERAS,
+            "origin": ORIGEN,
+        },
+    )
+
+    assert respuesta.status_code == 404
+    assert solicitudes == []
+
+
+@pytest.mark.parametrize("ruta", [
+    "/pacientes/me",
+    "/pacientes/dispositivos",
+    "/pacientes/mediciones?dias=7&tipo=spo2",
+    "/pacientes/mediciones/ultima",
+])
+def test_consultas_paciente_publicadas(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.get(
+        ruta,
+        headers={
+            **CABECERAS,
+            "authorization": "Bearer token-ficticio",
+        },
+    )
+
+    assert respuesta.status_code == 200
+    assert len(solicitudes) == 1
+    assert str(solicitudes[0].url) == servidor.URL_BACKEND + ruta
+
+
+def test_escritura_publica_mediciones_bloqueada(entorno):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.post(
+        "/pacientes/mediciones",
+        headers={
+            **CABECERAS,
+            "authorization": "Bearer token-ficticio",
+        },
+        json={},
+    )
+
+    assert respuesta.status_code == 404
+    assert solicitudes == []
+
+
+def test_preflight_escritura_mediciones_bloqueado(entorno):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.options(
+        "/pacientes/mediciones",
+        headers={
+            **PREFLIGHT,
+            "access-control-request-method": "POST",
+        },
+    )
+
+    assert respuesta.status_code == 403
+    assert solicitudes == []
+
+
+def test_consulta_mediciones_con_cuerpo_bloqueada(entorno):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.request(
+        "GET",
+        "/pacientes/mediciones",
+        headers=CABECERAS,
+        content=b"{}",
+    )
+
+    assert respuesta.status_code == 413
+    assert solicitudes == []
