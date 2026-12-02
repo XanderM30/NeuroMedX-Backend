@@ -60,10 +60,49 @@ def obtener_usuario_autenticado(
 
             usuario = resultado.mappings().one_or_none()
 
+            conflicto_identidad = False
+            correo_invalido = False
+
+            # El correo detecta conflictos, no autentica identidades.
+            if usuario is None:
+                correo = datos_firebase.get("email")
+
+                if (
+                    not isinstance(correo, str)
+                    or not correo.strip()
+                    or len(correo.strip()) > 255
+                    or "@" not in correo.strip()
+                ):
+                    correo_invalido = True
+                else:
+                    conflicto_identidad = connection.execute(
+                        text("""
+                            SELECT EXISTS (
+                                SELECT 1
+                                FROM usuarios
+                                WHERE lower(correo) = :correo
+                            )
+                        """),
+                        {"correo": correo.strip().lower()},
+                    ).scalar_one()
+
+
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="No fue posible consultar el perfil del usuario"
+        )
+
+    if usuario is None and correo_invalido:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No fue posible validar el correo de la identidad",
+        )
+
+    if usuario is None and conflicto_identidad:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No fue posible validar la vinculacion de la cuenta. Contacta con soporte.",
         )
 
     if usuario is None:

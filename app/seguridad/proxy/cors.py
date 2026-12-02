@@ -1,3 +1,5 @@
+from app.seguridad.proxy.rutas import ruta_permitida
+
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
@@ -5,7 +7,7 @@ from app.seguridad.proxy.configuracion import (
     ORIGENES_CORS_PERMITIDOS,
     CABECERAS_CORS_PERMITIDAS,
     CORS_MAX_AGE,
-    RUTAS_PERMITIDAS,
+
 )
 
 
@@ -99,7 +101,7 @@ def procesar_preflight(request: Request) -> Response:
     metodo = metodos[0]
     path = request.scope["path"]
 
-    if (metodo, path) not in RUTAS_PERMITIDAS:
+    if not ruta_permitida(metodo, path):
         return error_cors("Metodo o ruta no autorizados.")
 
     # 3. Validar cabeceras solicitadas

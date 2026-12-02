@@ -50,3 +50,9 @@ LIMITE_REGISTRO_UID = 5
 LIMITE_PERFIL_UID = 60
 # Tiempo maximo para recibir el cuerpo HTTP
 TIEMPO_MAXIMO_RECEPCION_HTTP = 15
+
+
+# Limites de operaciones clinicas del paciente
+LIMITE_PACIENTES_UID = 60
+
+LIMITE_MEDICIONES_UID = 30

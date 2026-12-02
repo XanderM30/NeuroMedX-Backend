@@ -18,6 +18,8 @@ from app.auth.medicos import obtener_medico_autenticado
 from app.esquemas.medicos import RespuestaPerfilMedico
 
 from app.routers import pulsera
+from app.routers import pacientes
+from app.routers import medicos
 from app.ia.iamedicamentos import endpoints as ia_medicamentos
 from app.ia.iasintomas import endpoints as ia_sintomas
 
@@ -56,6 +58,8 @@ app.middleware("http")(proteger_solicitudes)
 
 # Registro de modulos
 app.include_router(pulsera.router)
+app.include_router(pacientes.router)
+app.include_router(medicos.router)
 app.include_router(ia_medicamentos.router)
 app.include_router(ia_sintomas.router)
 

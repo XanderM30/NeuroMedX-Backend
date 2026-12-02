@@ -6,6 +6,8 @@ from app.seguridad.configuracion import (
     LIMITE_SINTOMAS_UID,
     LIMITE_REGISTRO_UID,
     LIMITE_PERFIL_UID,
+    LIMITE_PACIENTES_UID,
+    LIMITE_MEDICIONES_UID,
 )
 
 
@@ -38,4 +40,20 @@ def limitar_perfil(firebase_uid: str) -> None:
         clave=f"perfil:{firebase_uid}",
         limite=LIMITE_PERFIL_UID,
         ventana=VENTANA_SOLICITUDES
+    )
+
+
+def limitar_pacientes(firebase_uid: str) -> None:
+    limitador.verificar(
+        clave=f"pacientes:{firebase_uid}",
+        limite=LIMITE_PACIENTES_UID,
+        ventana=VENTANA_SOLICITUDES,
+    )
+
+
+def limitar_mediciones(firebase_uid: str) -> None:
+    limitador.verificar(
+        clave=f"mediciones:{firebase_uid}",
+        limite=LIMITE_MEDICIONES_UID,
+        ventana=VENTANA_SOLICITUDES,
     )

@@ -1,3 +1,7 @@
+from app.seguridad.proxy.rutas import (
+    ruta_permitida,
+    validar_parametros,
+)
 import os
 import re
 import asyncio
@@ -13,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from app.seguridad.proxy.configuracion import (
     URL_BACKEND,
     HOST_PUBLICO,
-    RUTAS_PERMITIDAS,
+
     LIMITES_CUERPO,
     LIMITE_CUERPO_PREDETERMINADO,
     TIMEOUT_CONEXION,
@@ -122,7 +126,7 @@ async def reenviar(request: Request, ruta: str):
     preflight = es_preflight(request)
 
     if not preflight:
-        if (metodo, path) not in RUTAS_PERMITIDAS:
+        if not ruta_permitida(metodo, path):
             return error(404, "Ruta no disponible.")
 
     try:
@@ -133,8 +137,32 @@ async def reenviar(request: Request, ruta: str):
     if request.scope.get("raw_path") != ruta_ascii:
         return error(400, "Ruta invalida.")
 
-    if request.scope.get("query_string"):
+    metodo_consulta = metodo
+
+    if preflight:
+        metodos_cors = request.headers.getlist(
+            "access-control-request-method"
+        )
+
+        if len(metodos_cors) != 1:
+            return error_cors("Metodo CORS invalido.")
+
+        metodo_consulta = metodos_cors[0]
+
+    try:
+        consulta = validar_parametros(
+            metodo_consulta,
+            path,
+            request.scope.get("query_string", b""),
+        )
+
+    except ValueError:
         return error(400, "Parametros no permitidos.")
+
+    destino = f"{URL_BACKEND}{path}"
+
+    if consulta:
+        destino += f"?{consulta}"
 
     if request.headers.getlist("origin"):
         if obtener_origen_cors(request) is None:
@@ -317,7 +345,7 @@ async def reenviar(request: Request, ruta: str):
 
                     async with cliente.stream(
                         method=metodo,
-                        url=f"{URL_BACKEND}{path}",
+                        url=destino,
                         headers=cabeceras,
                         content=bytes(cuerpo),
                     ) as respuesta:

@@ -29,6 +29,13 @@ RUTAS_PERMITIDAS = frozenset({
     ("POST", "/usuarios/registro-paciente"),
     ("POST", "/usuarios/registro-medico"),
     ("GET", "/medicos/me"),
+    ("GET", "/medicos/dashboard"),
+    ("GET", "/medicos/pacientes"),
+    ("GET", "/pacientes/me"),
+    ("GET", "/pacientes/dispositivos"),
+    ("GET", "/pacientes/mediciones"),
+    ("POST", "/pacientes/mediciones"),
+    ("GET", "/pacientes/mediciones/ultima"),
     ("POST", "/ia/medicamentos/detectar"),
 })
 
@@ -38,6 +45,7 @@ RUTAS_PERMITIDAS = frozenset({
 # ==========================================
 
 LIMITES_CUERPO = {
+    "/pacientes/mediciones": 4 * 1024,
     "/usuarios/registro-paciente": 4 * 1024,
     "/usuarios/registro-medico": 4 * 1024,
     "/ia/medicamentos/detectar": 128 * 1024,

@@ -93,6 +93,12 @@ def entorno_perfil(monkeypatch):
 
     consulta.return_value = usuario
 
+    consulta_correo = (
+        conexion.execute.return_value.scalar_one
+    )
+
+    consulta_correo.return_value = False
+
     consulta_medico = Mock(return_value=medico)
 
     monkeypatch.setattr(
@@ -124,6 +130,7 @@ def entorno_perfil(monkeypatch):
             "engine": engine,
             "conexion": conexion,
             "consulta": consulta,
+            "consulta_correo": consulta_correo,
             "consulta_medico": consulta_medico,
         }
 
@@ -515,3 +522,148 @@ def test_autorizacion_profesional(
             )
 
         assert error.value.status_code == 403
+
+
+# ==========================================
+# INTEGRIDAD DE IDENTIDADES FIREBASE
+# ==========================================
+
+def test_uid_desvinculado_correo_existente(entorno_perfil):
+
+    e = entorno_perfil
+
+    e["consulta"].return_value = None
+    e["consulta_correo"].return_value = True
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 403
+    assert "x-neuromedx-error" not in respuesta.headers
+
+    assert "vinculacion" in respuesta.json()["detail"]
+
+    e["consulta_correo"].assert_called_once()
+    e["consulta_medico"].assert_not_called()
+
+    assert e["conexion"].execute.call_count == 2
+
+
+def test_conflicto_correo_normalizado(entorno_perfil):
+
+    e = entorno_perfil
+
+    e["identidad"]["email"] = "  MEDICO@EXAMPLE.INVALID  "
+    e["consulta"].return_value = None
+    e["consulta_correo"].return_value = True
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 403
+    assert "x-neuromedx-error" not in respuesta.headers
+
+    argumentos = e["conexion"].execute.call_args.args
+
+    assert argumentos[1] == {
+        "correo": "medico@example.invalid"
+    }
+
+    e["consulta_medico"].assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "correo",
+    [
+        None,
+        "",
+        "   ",
+        "correo-invalido",
+        "a" * 256 + "@example.invalid",
+        123,
+    ],
+)
+def test_uid_desconocido_correo_invalido(
+    entorno_perfil,
+    correo,
+):
+
+    e = entorno_perfil
+
+    e["identidad"]["email"] = correo
+    e["consulta"].return_value = None
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 403
+    assert "x-neuromedx-error" not in respuesta.headers
+
+    e["consulta_correo"].assert_not_called()
+    e["consulta_medico"].assert_not_called()
+
+
+def test_uid_desconocido_sin_campo_correo(entorno_perfil):
+
+    e = entorno_perfil
+
+    del e["identidad"]["email"]
+
+    e["consulta"].return_value = None
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 403
+    assert "x-neuromedx-error" not in respuesta.headers
+
+    e["consulta_correo"].assert_not_called()
+    e["consulta_medico"].assert_not_called()
+
+
+def test_error_consulta_conflicto_identidad(entorno_perfil):
+
+    e = entorno_perfil
+
+    e["consulta"].return_value = None
+
+    e["consulta_correo"].side_effect = RuntimeError(
+        "Informacion interna PostgreSQL"
+    )
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 503
+    assert "x-neuromedx-error" not in respuesta.headers
+
+    assert "Informacion interna" not in respuesta.text
+
+    e["consulta_medico"].assert_not_called()
+
+
+def test_uid_registrado_no_consulta_correo(entorno_perfil):
+
+    e = entorno_perfil
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 200
+
+    e["consulta_correo"].assert_not_called()
+
+    assert e["conexion"].execute.call_count == 1
+
+
+def test_uid_nuevo_correo_disponible(entorno_perfil):
+
+    e = entorno_perfil
+
+    e["consulta"].return_value = None
+    e["consulta_correo"].return_value = False
+
+    respuesta = consultar(e)
+
+    assert respuesta.status_code == 403
+
+    assert respuesta.headers["x-neuromedx-error"] == (
+        "USUARIO_NO_REGISTRADO"
+    )
+
+    e["consulta_correo"].assert_called_once()
+    e["consulta_medico"].assert_not_called()
