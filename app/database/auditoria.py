@@ -62,3 +62,57 @@ def registrar_acceso_clinico(
             "descripcion": descripcion,
         },
     )
+
+def registrar_acceso_reporte_propio(
+    connection: Connection,
+    usuario_id,
+    paciente_id,
+    reporte_id=None,
+) -> None:
+
+    if not connection.in_transaction():
+        raise RuntimeError(
+            "Se requiere una transaccion activa"
+        )
+
+    accion = (
+        "descargar_reporte_propio"
+        if reporte_id is not None
+        else "consultar_reportes_propios"
+    )
+
+    datos = {
+        "paciente_id": str(paciente_id),
+        "origen": "paciente",
+    }
+
+    if reporte_id is not None:
+        datos["reporte_id"] = str(reporte_id)
+
+    descripcion = json.dumps(
+        datos,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+    connection.execute(
+        text("""
+            INSERT INTO public.auditoria (
+                usuario_id,
+                accion,
+                descripcion,
+                fecha_evento
+            )
+            VALUES (
+                :usuario_id,
+                :accion,
+                :descripcion,
+                statement_timestamp()
+            )
+        """),
+        {
+            "usuario_id": usuario_id,
+            "accion": accion,
+            "descripcion": descripcion,
+        },
+    )

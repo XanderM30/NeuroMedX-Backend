@@ -76,6 +76,10 @@ RUTAS_DINAMICAS = tuple(
          0),
 
         ("GET",
+         rf"/pacientes/reportes/{U}/descargar",
+         0),
+
+        ("GET",
          rf"/mensajes/conversaciones/{U}",
          0),
 
@@ -155,6 +159,7 @@ PAGINACION_ESTATICA = frozenset({
     "/pacientes/solicitudes",
     "/pacientes/medicos",
     "/pacientes/documentos",
+    "/pacientes/reportes",
     "/mensajes/conversaciones",
 })
 
@@ -212,6 +217,10 @@ def es_descarga_pdf(metodo: str, path: str) -> bool:
         )
         or re.fullmatch(
             rf"/pacientes/documentos/{U}/descargar",
+            path,
+        )
+        or re.fullmatch(
+            rf"/pacientes/reportes/{U}/descargar",
             path,
         )
     )

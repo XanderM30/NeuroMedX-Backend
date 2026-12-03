@@ -73,6 +73,7 @@ app.include_router(expedientes.router)
 
 from app.routers import reportes
 app.include_router(reportes.router)
+app.include_router(reportes.router_pacientes)
 app.include_router(ia_medicamentos.router)
 app.include_router(ia_sintomas.router)
 

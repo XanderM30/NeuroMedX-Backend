@@ -116,6 +116,7 @@ RUTAS_PERMITIDAS = RUTAS_PERMITIDAS | frozenset({
     ("PUT", "/pacientes/expediente"),
 
     ("GET", "/pacientes/documentos"),
+    ("GET", "/pacientes/reportes"),
 
     ("GET", "/mensajes/conversaciones"),
 

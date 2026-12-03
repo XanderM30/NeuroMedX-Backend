@@ -14,6 +14,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth.medicos import obtener_medico_verificado
+from app.auth.pacientes import obtener_paciente_autenticado
+from app.routers.pacientes import verificar_cuenta_activa
+from app.database.reportes import (
+    consultar_reportes_propios,
+    recuperar_pdf_propio,
+)
+from app.database.notificaciones import crear_notificacion
 from app.auth.clinica import autorizar_acceso_clinico
 
 from app.database.connection import engine
@@ -189,6 +196,26 @@ def generar_reporte(
                 autorizacion["usuario_id"],
                 "reporte_generado",
                 reporte_id,
+            )
+
+            paciente_usuario_id = connection.execute(text("""
+                SELECT usuario_id
+                FROM public.pacientes
+                WHERE id = :paciente_id
+            """), {
+                "paciente_id": paciente_id,
+            }).scalar_one()
+
+            crear_notificacion(
+                connection=connection,
+                usuario_id=paciente_usuario_id,
+                tipo="reporte_generado",
+                titulo="Nuevo reporte disponible",
+                mensaje=(
+                    "Tu medico ha generado un reporte clinico. "
+                    "Consulta tu historial de reportes."
+                ),
+                referencia_id=reporte_id,
             )
 
             resultado = jsonable_encoder(reporte)
@@ -380,6 +407,130 @@ def descargar_reporte(
 
     except SQLAlchemyError as error:
 
+        raise HTTPException(
+            status_code=503,
+            detail="No fue posible recuperar el reporte",
+        ) from error
+
+    return respuesta
+
+
+from app.database.auditoria import registrar_acceso_reporte_propio
+
+
+router_pacientes = APIRouter(
+    prefix="/pacientes/reportes",
+    tags=["Reportes del paciente"],
+)
+
+
+@router_pacientes.get("")
+def listar_reportes_propios(
+    response: Response,
+    pagina: int = Query(default=1, ge=1, le=10000),
+    por_pagina: int = Query(default=20, ge=1, le=100),
+    perfil: dict = Depends(obtener_paciente_autenticado),
+):
+
+    proteger_respuesta(response)
+
+    try:
+        with engine.begin() as connection:
+
+            paciente_id = verificar_cuenta_activa(
+                connection,
+                perfil,
+            )
+
+            datos = consultar_reportes_propios(
+                connection=connection,
+                paciente_id=paciente_id,
+                pagina=pagina,
+                por_pagina=por_pagina,
+            )
+
+            resultado = jsonable_encoder(datos)
+
+            registrar_acceso_reporte_propio(
+                connection=connection,
+                usuario_id=UUID(str(perfil["usuario"]["id"])),
+                paciente_id=paciente_id,
+            )
+
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="No fue posible consultar los reportes",
+        ) from error
+
+    return resultado
+
+
+@router_pacientes.get(
+    "/{reporte_id}/descargar",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"application/pdf": {}},
+            "description": "Reporte clinico propio",
+        },
+    },
+)
+def descargar_reporte_propio(
+    reporte_id: UUID,
+    perfil: dict = Depends(obtener_paciente_autenticado),
+):
+
+    try:
+        with engine.begin() as connection:
+
+            paciente_id = verificar_cuenta_activa(
+                connection,
+                perfil,
+            )
+
+            reporte = recuperar_pdf_propio(
+                connection=connection,
+                reporte_id=reporte_id,
+                paciente_id=paciente_id,
+            )
+
+            if reporte is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Reporte no disponible",
+                )
+
+            registrar_acceso_reporte_propio(
+                connection=connection,
+                usuario_id=UUID(str(perfil["usuario"]["id"])),
+                paciente_id=paciente_id,
+                reporte_id=reporte_id,
+            )
+
+            respuesta = Response(
+                content=reporte["contenido_pdf"],
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": (
+                        'attachment; filename="'
+                        + reporte["nombre_archivo"]
+                        + '"'
+                    ),
+                    "Content-Security-Policy":
+                        "default-src 'none'; sandbox",
+                },
+            )
+
+            proteger_respuesta(respuesta)
+
+    except IntegridadReporteError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Reporte temporalmente no disponible",
+        ) from error
+
+    except SQLAlchemyError as error:
         raise HTTPException(
             status_code=503,
             detail="No fue posible recuperar el reporte",
