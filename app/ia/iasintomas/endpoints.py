@@ -1,7 +1,11 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
+
+from app.database.resultados_ia import (
+    registrar_resultado_ia,
+)
 
 from app.seguridad.politicas import limitar_sintomas
 from app.seguridad.concurrencia import controlar_tensorflow
@@ -18,7 +22,11 @@ router = APIRouter(
 )
 
 
+VERSION_MLP = "mlp-sintomas-experimental-v1"
+
+
 class SolicitudAnalisis(BaseModel):
+    guardar_resultado: StrictBool = False
     texto: str = Field(min_length=1, max_length=2000)
 
 
@@ -39,6 +47,7 @@ class ResultadoAnalisis(BaseModel):
 
 
 class RespuestaAnalisis(BaseModel):
+    resultado_id: str | None = None
     estado: str
     usuario_id: str
     resultado: ResultadoAnalisis
@@ -130,6 +139,15 @@ def analizar(
 ):
     limitar_sintomas(usuario["firebase_uid"])
 
+    if solicitud.guardar_resultado and (
+        usuario.get("rol") != "paciente"
+        or usuario.get("estado") is not True
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="No tienes autorizacion para guardar resultados",
+        )
+
     texto = solicitud.texto.strip()
 
     if not texto:
@@ -142,11 +160,68 @@ def analizar(
         try:
             resultado = analizar_sintomas(texto)
 
+            validado = ResultadoAnalisis.model_validate(
+                resultado
+            )
+
+            resultado_id = None
+
+            if solicitud.guardar_resultado:
+
+                recursos = cargar_recursos()
+
+                version_catalogo = str(
+                    recursos["configuracion"][
+                        "catalogo_congelado"
+                    ]["version"]
+                )
+
+                entrada = {
+                    "version_catalogo": version_catalogo,
+                }
+
+                resumen = {
+                    "tipo": "analisis_sintomas_experimental",
+                    "estado": validado.estado,
+                    "resultados": [
+                        {
+                            "enfermedad": item.enfermedad,
+                            "puntuacion_modelo":
+                                item.puntuacion_modelo,
+                        }
+                        for item in validado.resultados
+                    ],
+                    "umbral": validado.umbral,
+                    "validacion_clinica": False,
+                    "advertencia": (
+                        "Resultado experimental. Las puntuaciones "
+                        "no representan probabilidades clinicas "
+                        "ni constituyen un diagnostico medico."
+                    ),
+                }
+
+                registro = registrar_resultado_ia(
+                    usuario=usuario,
+                    tipo_modelo="MLP",
+                    version_modelo=VERSION_MLP,
+                    entrada=entrada,
+                    resultado=resumen,
+                )
+
+                resultado_id = str(registro["id"])
+
             return {
                 "estado": "correcto",
                 "usuario_id": str(usuario["id"]),
-                "resultado": resultado,
+                "resultado_id": resultado_id,
+                "resultado": validado,
             }
+
+        except PermissionError:
+            raise HTTPException(
+                status_code=403,
+                detail="No tienes autorizacion para guardar resultados",
+            )
 
         except Exception:
             raise HTTPException(

@@ -101,3 +101,43 @@ CORS_MAX_AGE = 600
 
 LIMITE_PREFLIGHT_IP = 60
 VENTANA_PREFLIGHT = 60
+
+
+# PUBLICACION CLINICA V2
+
+RUTAS_PERMITIDAS = RUTAS_PERMITIDAS | frozenset({
+    ("GET", "/medicos/solicitudes"),
+    ("POST", "/medicos/solicitudes"),
+
+    ("GET", "/pacientes/solicitudes"),
+    ("GET", "/pacientes/medicos"),
+
+    ("GET", "/pacientes/expediente"),
+    ("PUT", "/pacientes/expediente"),
+
+    ("GET", "/pacientes/documentos"),
+
+    ("GET", "/mensajes/conversaciones"),
+
+    ("GET", "/notificaciones"),
+    ("GET", "/notificaciones/no-leidas"),
+    ("POST", "/notificaciones/leer-todas"),
+
+    ("GET", "/videollamadas/activas"),
+    ("GET", "/videollamadas/contactos"),
+})
+
+# Activar exclusivamente para pruebas controladas
+# hasta disponer de proteccion antimalware.
+
+CARGA_DOCUMENTOS_HABILITADA = (
+    os.getenv(
+        "CARGA_DOCUMENTOS_HABILITADA",
+        "false",
+    ).strip().lower() == "true"
+)
+
+if CARGA_DOCUMENTOS_HABILITADA:
+    RUTAS_PERMITIDAS = RUTAS_PERMITIDAS | frozenset({
+        ("POST", "/pacientes/documentos"),
+    })

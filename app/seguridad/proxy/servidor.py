@@ -1,6 +1,8 @@
 from app.seguridad.proxy.rutas import (
     ruta_permitida,
     validar_parametros,
+    limite_cuerpo,
+    es_descarga_pdf,
 )
 import os
 import re
@@ -18,8 +20,6 @@ from app.seguridad.proxy.configuracion import (
     URL_BACKEND,
     HOST_PUBLICO,
 
-    LIMITES_CUERPO,
-    LIMITE_CUERPO_PREDETERMINADO,
     TIMEOUT_CONEXION,
     TIMEOUT_LECTURA,
     TIMEOUT_ESCRITURA,
@@ -55,6 +55,7 @@ CLAVE_INTERNA = os.getenv("PROXY_CLAVE_INTERNA", "")
 
 MAXIMO_CONEXIONES = 16
 MAXIMO_RESPUESTA = 2 * 1024 * 1024
+MAXIMO_RESPUESTA_PDF = 5 * 1024 * 1024
 
 conexiones = asyncio.Semaphore(MAXIMO_CONEXIONES)
 
@@ -213,18 +214,22 @@ async def reenviar(request: Request, ruta: str):
     if request.headers.getlist("content-encoding"):
         return error(415, "Codificacion no permitida.")
 
-    if metodo == "POST":
+    if metodo in {"POST", "PUT", "PATCH"}:
+
         tipo = cabeceras.get("content-type", "")
         tipo = tipo.split(";", 1)[0].strip().lower()
 
-        if tipo != "application/json":
-            return error(415, "Se requiere application/json.")
+        esperado = (
+            "application/pdf"
+            if metodo == "POST" and path == "/pacientes/documentos"
+            else "application/json"
+        )
+
+        if tipo != esperado:
+            return error(415, f"Se requiere {esperado}.")
 
     # 6. Validar longitud declarada
-    limite = LIMITES_CUERPO.get(
-        path,
-        LIMITE_CUERPO_PREDETERMINADO,
-    )
+    limite = limite_cuerpo(metodo, path)
 
     longitudes = request.headers.getlist("content-length")
     longitud_declarada = None
@@ -383,12 +388,35 @@ async def reenviar(request: Request, ruta: str):
                                 "Codificacion de respuesta no permitida.",
                             )
 
+                        es_pdf = (
+                            es_descarga_pdf(metodo, path)
+                            and respuesta.status_code == 200
+                        )
+
+                        if es_pdf:
+
+                            tipo_respuesta = (
+                                respuesta.headers.get("content-type", "")
+                                .split(";", 1)[0]
+                                .strip()
+                                .lower()
+                            )
+
+                            if tipo_respuesta != "application/pdf":
+                                return error(502, "Respuesta PDF invalida.")
+
+                        limite_respuesta = (
+                            MAXIMO_RESPUESTA_PDF
+                            if es_pdf
+                            else MAXIMO_RESPUESTA
+                        )
+
                         contenido = bytearray()
 
                         async for fragmento in respuesta.aiter_raw():
                             if (
                                 len(contenido) + len(fragmento)
-                                > MAXIMO_RESPUESTA
+                                > limite_respuesta
                             ):
                                 return error(
                                     502,
@@ -411,6 +439,16 @@ async def reenviar(request: Request, ruta: str):
                                 cabeceras_respuesta[nombre] = (
                                     respuesta.headers[nombre]
                                 )
+
+                        if es_pdf:
+
+                            cabeceras_respuesta.update({
+                                "Content-Disposition": "attachment",
+                                "Content-Security-Policy":
+                                    "default-src 'none'; sandbox",
+                                "Cache-Control": "no-store, private",
+                                "Pragma": "no-cache",
+                            })
 
                         # Identificador autorizado de registro incompleto
                         if (

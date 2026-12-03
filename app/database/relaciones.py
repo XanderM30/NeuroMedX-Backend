@@ -70,7 +70,7 @@ def obtener_vinculacion_activa(
               AND r.paciente_id = :paciente_id
               AND r.estado = 'activa'
               AND r.fecha_respuesta IS NOT NULL
-              AND r.fecha_respuesta <= now()
+              AND r.fecha_respuesta <= statement_timestamp()
               AND r.fecha_revocacion IS NULL
               AND m.estado_verificacion = 'verificado'
               AND um.rol = 'medico'

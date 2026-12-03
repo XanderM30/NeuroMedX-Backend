@@ -30,3 +30,4 @@ numpy==2.5.5
 h5py==3.14.0
 
 httpx==0.28.1
+reportlab==5.1.3

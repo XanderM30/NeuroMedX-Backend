@@ -1,0 +1,1 @@
+"""Generacion de reportes clinicos NeuroMedX."""

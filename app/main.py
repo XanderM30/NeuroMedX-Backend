@@ -20,6 +20,8 @@ from app.esquemas.medicos import RespuestaPerfilMedico
 from app.routers import pulsera
 from app.routers import pacientes
 from app.routers import medicos
+from app.routers import vinculaciones
+from app.routers import expedientes
 from app.ia.iamedicamentos import endpoints as ia_medicamentos
 from app.ia.iasintomas import endpoints as ia_sintomas
 
@@ -39,7 +41,13 @@ class RegistroPaciente(BaseModel):
 
 
 # Configuracion principal de FastAPI
+from app.database.mantenimiento_videollamadas import (
+    ciclo_vida_api,
+)
+
+
 app = FastAPI(
+    lifespan=ciclo_vida_api,
     title="NeuroMedX Connect API",
     description="API principal de NeuroMedX Connect",
     version="1.0.0",
@@ -60,6 +68,11 @@ app.middleware("http")(proteger_solicitudes)
 app.include_router(pulsera.router)
 app.include_router(pacientes.router)
 app.include_router(medicos.router)
+app.include_router(vinculaciones.router)
+app.include_router(expedientes.router)
+
+from app.routers import reportes
+app.include_router(reportes.router)
 app.include_router(ia_medicamentos.router)
 app.include_router(ia_sintomas.router)
 
@@ -250,3 +263,18 @@ def obtener_perfil_medico(
             "fecha_registro": medico["fecha_registro"],
         },
     }
+
+# Mensajeria medico-paciente
+from app.routers.mensajes import router as mensajes_router
+
+app.include_router(mensajes_router)
+
+
+from app.routers.notificaciones import router as notificaciones_router
+
+app.include_router(notificaciones_router)
+
+# Videollamadas medico-paciente
+from app.routers.videollamadas import router as videollamadas_router
+
+app.include_router(videollamadas_router)
