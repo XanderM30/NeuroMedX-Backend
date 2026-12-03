@@ -142,3 +142,19 @@ if CARGA_DOCUMENTOS_HABILITADA:
     RUTAS_PERMITIDAS = RUTAS_PERMITIDAS | frozenset({
         ("POST", "/pacientes/documentos"),
     })
+
+
+# Notificaciones Firebase Cloud Messaging.
+
+RUTAS_PERMITIDAS = RUTAS_PERMITIDAS | frozenset({
+    ("POST", "/notificaciones/fcm/registrar"),
+    ("PUT", "/notificaciones/fcm/renovar"),
+    ("POST", "/notificaciones/fcm/desvincular"),
+    ("GET", "/notificaciones/fcm/estado"),
+})
+
+LIMITES_CUERPO.update({
+    "/notificaciones/fcm/registrar": 16 * 1024,
+    "/notificaciones/fcm/renovar": 16 * 1024,
+    "/notificaciones/fcm/desvincular": 4096,
+})

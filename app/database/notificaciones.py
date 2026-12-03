@@ -106,6 +106,18 @@ def crear_notificacion(
         },
     ).mappings().one()
 
+    connection.execute(
+        text("""
+            SELECT pg_notify(
+                'neuromedx_notificaciones_fcm',
+                :notificacion_id
+            )
+        """),
+        {
+            "notificacion_id": str(fila["id"]),
+        },
+    )
+
     return dict(fila)
 
 

@@ -232,6 +232,30 @@ def validar_parametros(
     query_string: bytes,
 ) -> str:
 
+    if path == "/notificaciones/fcm/estado":
+
+        if metodo != "GET":
+            raise ValueError("Metodo no permitido")
+
+        if len(query_string) != 51:
+            raise ValueError("Consulta FCM invalida")
+
+        consulta = query_string.decode("ascii")
+
+        patron = (
+            r"instalacion_id="
+            r"[0-9a-f]{8}-"
+            r"[0-9a-f]{4}-"
+            r"4[0-9a-f]{3}-"
+            r"[89ab][0-9a-f]{3}-"
+            r"[0-9a-f]{12}"
+        )
+
+        if not re.fullmatch(patron, consulta):
+            raise ValueError("Instalacion no valida")
+
+        return consulta
+
     if not query_string:
         return ""
 

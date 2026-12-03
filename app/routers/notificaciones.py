@@ -168,3 +168,8 @@ def leer_notificacion(
                 notificacion_id,
             ),
     )
+
+# Endpoints de instalaciones Firebase Cloud Messaging.
+from app.routers.instalaciones_fcm import router as router_fcm
+
+router.include_router(router_fcm)
