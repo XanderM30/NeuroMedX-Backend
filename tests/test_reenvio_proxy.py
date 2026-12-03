@@ -774,3 +774,98 @@ def test_identificador_falsificado_por_cliente(entorno):
 
     assert "x-neuromedx-error" not in solicitudes[0].headers
     assert "x-neuromedx-error" not in respuesta.headers
+
+
+# Operaciones clinicas POST sin cuerpo.
+
+UUID_CLINICO = "12345678-1234-4321-8123-123456789abc"
+
+RUTAS_POST_VACIAS = [
+    f"/medicos/solicitudes/{UUID_CLINICO}/cancelar",
+    f"/pacientes/solicitudes/{UUID_CLINICO}/rechazar",
+    f"/medicos/pacientes/{UUID_CLINICO}/revocar",
+    f"/pacientes/medicos/{UUID_CLINICO}/revocar",
+    f"/notificaciones/{UUID_CLINICO}/leer",
+    "/notificaciones/leer-todas",
+    *[
+        f"/videollamadas/relaciones/{UUID_CLINICO}/{UUID_CLINICO}/{accion}"
+        for accion in (
+            "aceptar", "rechazar", "cancelar", "finalizar"
+        )
+    ],
+]
+
+
+def cabeceras_sin_mime():
+    return {
+        clave: valor
+        for clave, valor in CABECERAS.items()
+        if clave.lower() != "content-type"
+    }
+
+
+@pytest.mark.parametrize("ruta", RUTAS_POST_VACIAS)
+def test_clinico_post_vacio(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.post(
+        ruta,
+        headers=cabeceras_sin_mime(),
+        content=b"",
+    )
+
+    assert respuesta.status_code == 200
+    assert len(solicitudes) == 1
+    assert solicitudes[0].content == b""
+
+
+@pytest.mark.parametrize("ruta", RUTAS_POST_VACIAS)
+def test_clinico_post_cuerpo_sin_mime(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.post(
+        ruta,
+        headers=cabeceras_sin_mime(),
+        content=b"{}",
+    )
+
+    assert respuesta.status_code == 415
+    assert solicitudes == []
+
+
+@pytest.mark.parametrize("ruta", RUTAS_POST_VACIAS)
+def test_clinico_post_mime_incorrecto(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.post(
+        ruta,
+        headers={
+            **cabeceras_sin_mime(),
+            "content-type": "text/plain",
+        },
+        content=b"",
+    )
+
+    assert respuesta.status_code == 415
+    assert solicitudes == []
+
+
+@pytest.mark.parametrize("ruta", [
+    "/usuarios/registro-paciente",
+    "/ia/medicamentos/detectar",
+    "/medicos/solicitudes",
+    f"/pacientes/solicitudes/{UUID_CLINICO}/aceptar",
+    f"/mensajes/conversaciones/{UUID_CLINICO}",
+    f"/medicos/pacientes/{UUID_CLINICO}/reportes",
+])
+def test_clinico_post_json_obligatorio(entorno, ruta):
+    cliente, solicitudes, _ = entorno
+
+    respuesta = cliente.post(
+        ruta,
+        headers=cabeceras_sin_mime(),
+        content=b"",
+    )
+
+    assert respuesta.status_code == 415
+    assert solicitudes == []

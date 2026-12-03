@@ -214,6 +214,29 @@ async def reenviar(request: Request, ruta: str):
     if request.headers.getlist("content-encoding"):
         return error(415, "Codificacion no permitida.")
 
+    # Excepcion limitada a operaciones POST sin cuerpo.
+    uuid = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+    rutas_sin_cuerpo = (
+        rf"/medicos/solicitudes/{uuid}/cancelar",
+        rf"/pacientes/solicitudes/{uuid}/rechazar",
+        rf"/medicos/pacientes/{uuid}/revocar",
+        rf"/pacientes/medicos/{uuid}/revocar",
+        rf"/notificaciones/{uuid}/leer",
+        r"/notificaciones/leer-todas",
+        rf"/videollamadas/relaciones/{uuid}/{uuid}/(?:aceptar|rechazar|cancelar|finalizar)",
+    )
+
+    sin_tipo_permitido = (
+        metodo == "POST"
+        and not request.headers.getlist("content-type")
+        and not request.headers.getlist("transfer-encoding")
+        and any(
+            re.fullmatch(patron, path)
+            for patron in rutas_sin_cuerpo
+        )
+    )
+
     if metodo in {"POST", "PUT", "PATCH"}:
 
         tipo = cabeceras.get("content-type", "")
@@ -225,7 +248,7 @@ async def reenviar(request: Request, ruta: str):
             else "application/json"
         )
 
-        if tipo != esperado:
+        if tipo != esperado and not sin_tipo_permitido:
             return error(415, f"Se requiere {esperado}.")
 
     # 6. Validar longitud declarada
@@ -321,6 +344,10 @@ async def reenviar(request: Request, ruta: str):
             and longitud_declarada != len(cuerpo)
         ):
             return error(400, "Longitud incorrecta.")
+
+        # La excepcion MIME solo admite un cuerpo realmente vacio.
+        if sin_tipo_permitido and cuerpo:
+            return error(415, "Cuerpo sin tipo de contenido no permitido.")
 
         # 9. Agregar cabeceras internas confiables
         cabeceras["x-neuromedx-client-ip"] = ip_cliente
