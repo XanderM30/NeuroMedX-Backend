@@ -224,9 +224,37 @@ def consultar_relaciones(
                         for permiso in sorted(PERMISOS_CLINICOS)
                     }
 
+                    version = (
+                        consentimiento.get("version")
+                        if consentimiento is not None
+                        else None
+                    )
+
+                    permisos_comunicacion = (
+                        consentimiento.get("permisos", {})
+                        if consentimiento is not None
+                        else {}
+                    )
+
+                    relacion["permisos"]["comunicacion_mensajes"] = (
+                        version in ("1.1", "1.2")
+                        and permisos_comunicacion.get(
+                            "comunicacion_mensajes"
+                        ) is True
+                    )
+
+                    relacion["permisos"]["comunicacion_videollamadas"] = (
+                        version == "1.2"
+                        and permisos_comunicacion.get(
+                            "comunicacion_videollamadas"
+                        ) is True
+                    )
+
                     relacion["consentimiento_vigente"] = (
                         consentimiento is not None
                     )
+
+                    relacion["version_consentimiento"] = version
 
         response.headers["Cache-Control"] = "no-store"
 

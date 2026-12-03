@@ -347,3 +347,87 @@ def test_auditoria(entorno):
     }).scalar_one()
 
     assert total == 2
+
+
+@pytest.mark.parametrize(
+    "version,mensajes,video",
+    [
+        ("1.0", False, False),
+        ("1.1", True, False),
+        ("1.2", True, True),
+        ("1.2", False, False),
+    ],
+)
+def test_permisos_comunicacion_listado(
+    entorno, version, mensajes, video
+):
+    e = entorno
+    relacion = solicitar(e)
+
+    datos = consentimiento()
+    datos["version_consentimiento"] = version
+    datos["permisos"]["comunicacion_mensajes"] = mensajes
+    datos["permisos"]["comunicacion_videollamadas"] = video
+
+    r = e["cliente"].post(
+        f"/pacientes/solicitudes/{relacion}/aceptar",
+        headers=cabecera("paciente"),
+        json=datos,
+    )
+
+    assert r.status_code == 200, r.text
+
+    r = e["cliente"].get(
+        "/pacientes/medicos",
+        headers=cabecera("paciente"),
+    )
+
+    assert r.status_code == 200, r.text
+
+    fila = r.json()["relaciones"][0]
+
+    assert fila["id"] == relacion
+    assert fila["consentimiento_vigente"] is True
+    assert fila["version_consentimiento"] == version
+    assert fila["permisos"] == datos["permisos"]
+
+
+def test_actualizar_permisos_comunicacion(entorno):
+    e = entorno
+    relacion = solicitar(e)
+
+    datos = consentimiento()
+    datos["version_consentimiento"] = "1.2"
+    datos["permisos"]["comunicacion_mensajes"] = True
+    datos["permisos"]["comunicacion_videollamadas"] = True
+
+    r = e["cliente"].post(
+        f"/pacientes/solicitudes/{relacion}/aceptar",
+        headers=cabecera("paciente"),
+        json=datos,
+    )
+
+    assert r.status_code == 200, r.text
+
+    datos["permisos"]["comunicacion_videollamadas"] = False
+
+    r = e["cliente"].patch(
+        f"/pacientes/medicos/{relacion}/permisos",
+        headers=cabecera("paciente"),
+        json=datos,
+    )
+
+    assert r.status_code == 200, r.text
+
+    r = e["cliente"].get(
+        "/pacientes/medicos",
+        headers=cabecera("paciente"),
+    )
+
+    assert r.status_code == 200, r.text
+
+    fila = r.json()["relaciones"][0]
+
+    assert fila["version_consentimiento"] == "1.2"
+    assert fila["consentimiento_vigente"] is True
+    assert fila["permisos"] == datos["permisos"]
